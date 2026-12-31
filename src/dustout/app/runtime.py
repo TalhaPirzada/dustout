@@ -13,6 +13,7 @@ import cv2
 import numpy as np
 
 from dustout import __version__
+from dustout.app.settings import load_settings, save_setting
 from dustout.core.clock import SystemClock
 from dustout.core.config import EffectConfig
 from dustout.core.state_machine import ModeStateMachine
@@ -20,6 +21,7 @@ from dustout.core.types import PipelineMode, TriggerEvent, TriggerSource
 from dustout.gestures import Gesture, GestureWorker, MacHandPoseDetector
 from dustout.particles import HardwareDegradationMonitor, ParticleEngine
 from dustout.pipeline import (
+    Camera,
     CleanPlateManager,
     FrameRingBuffer,
     FrameSource,
@@ -27,7 +29,10 @@ from dustout.pipeline import (
     OutputPacer,
     RenderContext,
     SyntheticPersonSource,
+    list_cameras,
+    pick_camera,
     probe_camera_permission,
+    usable_cameras,
 )
 from dustout.pipeline.live_background import (
     LiveBackgroundModel,
@@ -50,6 +55,7 @@ OVERRIDE_MODES: dict[str, PipelineMode] = {
 _PERMISSION_CACHE_S = 2.0
 _CLEAN_PLATE_FRAMES = 5
 _CLEAN_PLATE_TIMEOUT_S = 1.5
+_CAMERA_STALLED_NS = 2_000_000_000
 
 BACKGROUND_LIVE = "live"
 BACKGROUND_IMAGE = "image"
@@ -72,6 +78,10 @@ class BackgroundUnavailableError(RuntimeError):
     """Raised when a background mode cannot be used (no person model, or no image yet)."""
 
 
+class CameraUnavailableError(RuntimeError):
+    """Raised when a camera can't be chosen: not connected, in use, or a test picture is shown."""
+
+
 def _resolve_source(source: str | FrameSource, seed: int) -> tuple[FrameSource, str]:
     if not isinstance(source, str):
         return source, type(source).__name__
@@ -79,7 +89,7 @@ def _resolve_source(source: str | FrameSource, seed: int) -> tuple[FrameSource, 
     if key == "synthetic":
         return SyntheticPersonSource(seed=seed), "synthetic"
     if key in {"camera", "live"}:
-        return LiveCameraSource(), "camera"
+        return LiveCameraSource(camera_lister=list_cameras), "camera"
     raise ValueError(f"Unknown frame source {source!r}; expected 'synthetic' or 'camera'")
 
 
@@ -120,11 +130,14 @@ class DustoutRuntime:
         room_path: str | Path | None = None,
         enable_gestures: bool = False,
         hand_detector: Any | None = None,
+        settings_path: str | Path | None = None,
     ) -> None:
         self.width = int(width)
         self.height = int(height)
         self.fps = int(fps)
         self._lock = threading.RLock()
+        # Held while the camera is swapped, which can take seconds. Always taken before _lock.
+        self._camera_lock = threading.Lock()
         self._config = (config or EffectConfig()).with_updates()
 
         self.clock = SystemClock()
@@ -134,6 +147,11 @@ class DustoutRuntime:
         self.clean_plate = CleanPlateManager(state_machine=self.state_machine, clock=self.clock)
         self.ring = FrameRingBuffer(capacity=4)
         inner_source, self.source_kind = _resolve_source(source, seed)
+        self._settings_path = Path(settings_path) if settings_path else None
+        saved = load_settings(self._settings_path).get("camera")
+        self._saved_camera: dict[str, Any] | None = saved if isinstance(saved, dict) else None
+        if isinstance(inner_source, LiveCameraSource) and self._saved_camera is not None:
+            inner_source.camera_id = self._saved_camera.get("id")
         # Tapping the source lets the live-background worker see every captured frame.
         self.source = TapFrameSource(inner_source)
         self.sink = _resolve_sink(sink)
@@ -257,7 +275,7 @@ class DustoutRuntime:
         if self._gestures is not None:
             # Before taking the lock: a gesture that is firing right now needs it to finish.
             self._gestures.stop()
-        with self._lock:
+        with self._camera_lock, self._lock:
             self._stop_triggers()
             self._stop_background_worker()
             if self._started:
@@ -489,6 +507,72 @@ class DustoutRuntime:
             self._captured_plate = record.data
         self._bump()
 
+    # ------------------------------------------------------------------ camera
+    def cameras(self) -> dict[str, Any]:
+        """The cameras to choose from, the one chosen (``None``: automatic) and the one in use."""
+        source = self.source.inner
+        if not isinstance(source, LiveCameraSource):
+            return {"available": False, "cameras": [], "selected": None, "active": None}
+        found = source.list_cameras()
+        chosen = [{"id": c.id, "name": c.name, "kind": c.kind} for c in usable_cameras(found or [])]
+        selected = source.camera_id
+        if selected is not None and all(c["id"] != selected for c in chosen):
+            name = (self._saved_camera or {}).get("name") or "Saved camera"
+            chosen.append({"id": selected, "name": name, "kind": "webcam", "connected": False})
+        active = source.camera
+        return {
+            "available": found is not None,
+            "cameras": chosen,
+            "selected": selected,
+            "active": active.id if active is not None else None,
+        }
+
+    def set_camera(self, camera_id: str | None) -> None:
+        """Use another camera from now on. ``None`` picks the best one that is connected."""
+        self.touch()
+        source = self.source.inner
+        if not isinstance(source, LiveCameraSource):
+            raise CameraUnavailableError("Dustout is showing a test picture, not a camera")
+        with self._camera_lock:
+            found = source.list_cameras() or []
+            choices = {c.id: c for c in usable_cameras(found)}
+            if camera_id is not None and camera_id not in choices:
+                raise CameraUnavailableError("That camera isn't connected")
+            previous = source.camera_id
+            source.camera_id = camera_id
+            if self._started and not self._is_showing(pick_camera(found, camera_id)):
+                if not self._reopen_camera():
+                    problem = source.last_error or "The camera could not be opened"
+                    source.camera_id = previous
+                    self._reopen_camera()
+                    self._bump()
+                    raise CameraUnavailableError(problem)
+            chosen = choices.get(camera_id) if camera_id is not None else None
+            self._saved_camera = {"id": chosen.id, "name": chosen.name} if chosen is not None else None
+            save_setting(self._settings_path, "camera", self._saved_camera)
+        self._bump()
+
+    def _is_showing(self, camera: Camera | None) -> bool:
+        """Whether ``camera`` is the one in use and still sends pictures."""
+        source, frame = self.source.inner, self.source.latest()
+        active = source.camera if isinstance(source, LiveCameraSource) else None
+        if camera is None or active is None or active.id != camera.id or frame is None:
+            return False
+        return self.clock.now_ns() - frame.timestamp_ns < _CAMERA_STALLED_NS
+
+    def _reopen_camera(self) -> bool:
+        """Open the chosen camera and forget the view of the last one (holds the camera lock)."""
+        with self._lock:
+            self._stop_background_worker()
+            self._bg_worker = None  # what it learned belongs to the other camera
+        opened = self.source.open(self.width, self.height, self.fps)
+        self.source.forget_latest()
+        self.ring.clear()
+        with self._lock:
+            self._captured_plate = None
+            self.set_background_mode(self._background_mode)
+        return opened
+
     # ------------------------------------------------------------------ background modes
     @property
     def background_mode(self) -> str:
@@ -643,6 +727,8 @@ class DustoutRuntime:
         pstats = self.pacer.stats()
         last_event = sm.last_event
         cam = probe_camera_permission() if self.source_kind == "camera" else None
+        source = self.source.inner
+        in_use = source.camera if isinstance(source, LiveCameraSource) else None
         return {
             "version": __version__,
             "mode": str(sm.mode),
@@ -662,6 +748,8 @@ class DustoutRuntime:
                 "source": self.source_kind,
                 "permission": cam.state if cam else "fixture",
                 "detail": cam.detail if cam else "Synthetic test-pattern camera",
+                "name": in_use.name if in_use is not None else None,
+                "last_error": source.last_error if isinstance(source, LiveCameraSource) else None,
             },
             "virtualcam": {
                 "backend": vstats.backend,
@@ -698,6 +786,7 @@ class DustoutRuntime:
 __all__ = [
     "BACKGROUND_MODES",
     "BackgroundUnavailableError",
+    "CameraUnavailableError",
     "CleanPlateUnavailableError",
     "DustoutRuntime",
     "OVERRIDE_MODES",

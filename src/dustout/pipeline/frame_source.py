@@ -20,6 +20,7 @@ import numpy as np
 from dustout.core.clock import Clock, SystemClock
 from dustout.core.rng import SeededRNG
 from dustout.core.types import Frame
+from dustout.pipeline.cameras import Camera, pick_camera
 
 _K_CF_STRING_ENCODING_UTF8 = 0x08000100
 _VALID_MOTION_MODES = frozenset({"sway", "lean", "wave", "static"})
@@ -250,7 +251,10 @@ class LiveCameraSource(FrameSource):
         source_id: str | None = None,
         permission_prober: Callable[[], CameraPermissionStatus] | None = None,
         capture_factory: Callable[[int, int], Any] | None = None,
+        camera_id: str | None = None,
+        camera_lister: Callable[[], list[Camera] | None] | None = None,
     ) -> None:
+        """With ``camera_lister``, opens ``camera_id`` (or the best camera) instead of a fixed index."""
         if isinstance(device_index, bool) or not isinstance(device_index, int) or device_index < 0:
             raise ValueError(f"device_index must be non-negative int, got {device_index!r}")
         self._device_index = device_index
@@ -259,8 +263,14 @@ class LiveCameraSource(FrameSource):
         self._source_id = source_id or f"camera:{device_index}"
         self._permission_prober = permission_prober
         self._capture_factory = capture_factory
+        self._camera_lister = camera_lister
+        self.camera_id = camera_id
+        """The camera to open next, or ``None`` for the best one. Takes effect in ``open()``."""
+        self.camera: Camera | None = None
+        """The camera in use, if its name is known."""
 
         self._lock = threading.Lock()
+        self._changing = False  # makes read() step aside, so it can't hold the lock for long
         self._cap: Any = None
         self._is_open = False
         self._width = 640
@@ -292,11 +302,26 @@ class LiveCameraSource(FrameSource):
         with self._lock:
             return self._is_open
 
+    @property
+    def last_error(self) -> str | None:
+        """Why there is no picture, if opening or reading failed (does not wait for the camera)."""
+        return self._last_error
+
+    def list_cameras(self) -> list[Camera] | None:
+        return self._camera_lister() if self._camera_lister is not None else None
+
     def open(self, width: int = 640, height: int = 480, fps: int = 30) -> bool:
         _validate_positive_int("width", width)
         _validate_positive_int("height", height)
         _validate_positive_int("fps", fps)
 
+        self._changing = True
+        try:
+            return self._open(width, height, fps)
+        finally:
+            self._changing = False
+
+    def _open(self, width: int, height: int, fps: int) -> bool:
         with self._lock:
             self._close_locked()
             self._width = width
@@ -319,10 +344,19 @@ class LiveCameraSource(FrameSource):
             else:
                 self._permission_state = "unknown"
 
+            index, camera = self._device_index, None
+            cameras = self.list_cameras()
+            if cameras is not None:
+                camera = pick_camera(cameras, self.camera_id)
+                if camera is None:
+                    self._last_error = "No camera found. Connect one, then choose it under Camera."
+                    return False
+                index = camera.index
+
             backend_code = self._default_backend_code()
             factory = self._capture_factory if self._capture_factory is not None else cv2.VideoCapture
             try:
-                cap = factory(self._device_index, backend_code)
+                cap = factory(index, backend_code)
             except Exception as exc:  # noqa: BLE001
                 self._last_error = f"VideoCapture creation failed: {exc}"
                 return False
@@ -333,7 +367,8 @@ class LiveCameraSource(FrameSource):
                         cap.release()
                     except Exception:  # noqa: BLE001
                         pass
-                self._last_error = f"Unable to open live camera device {self._device_index}"
+                name = camera.name if camera is not None else f"camera {index}"
+                self._last_error = f"Could not open {name}. Another app may be using it."
                 return False
 
             for prop, val in (
@@ -348,6 +383,7 @@ class LiveCameraSource(FrameSource):
                     pass
 
             self._cap = cap
+            self.camera = camera
             self._is_open = True
             self._seq = 0
             self._last_error = None
@@ -355,6 +391,8 @@ class LiveCameraSource(FrameSource):
 
     def read(self, timeout_ms: int = 100) -> Frame | None:
         del timeout_ms  # OpenCV VideoCapture.read() does not support per-call timeout
+        if self._changing:
+            return None
         with self._lock:
             if not self._is_open or self._cap is None:
                 return None
@@ -380,6 +418,7 @@ class LiveCameraSource(FrameSource):
     def _close_locked(self) -> None:
         cap = self._cap
         self._cap = None
+        self.camera = None
         self._is_open = False
         if cap is not None:
             try:
@@ -388,8 +427,12 @@ class LiveCameraSource(FrameSource):
                 pass
 
     def close(self) -> None:
-        with self._lock:
-            self._close_locked()
+        self._changing = True
+        try:
+            with self._lock:
+                self._close_locked()
+        finally:
+            self._changing = False
 
     def capabilities(self) -> SourceCapabilities:
         with self._lock:

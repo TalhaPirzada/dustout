@@ -60,7 +60,9 @@ camera (install step 3 below).
 
 The apps aren't signed with a paid developer certificate, so the first start needs an extra step:
 
-- **Mac:** open the app once, then choose **Open Anyway** in System Settings → Privacy & Security.
+- **Mac:** drag Dustout to Applications and open it. When macOS says "Dustout" Not Opened, click
+  **Done** (not **Move to Bin**). Then go to System Settings → Privacy & Security, scroll down to
+  Security and click **Open Anyway**.
 - **Windows:** in the SmartScreen message, choose **More info → Run anyway**.
 
 If the app doesn't start, look in `~/.dustout/dustout.log`.
@@ -150,12 +152,19 @@ Open the control panel at **http://127.0.0.1:8765/**.
 The first time, macOS asks for **Camera** and **Microphone** access for your terminal (or
 Python). Allow both. Without the microphone, everything except snap detection still works.
 
-### 2. Pick the camera in your meeting app
+### 2. Choose your webcam
+
+If you have more than one camera, choose it under **Camera** in the control panel. You can switch
+at any time, and Dustout remembers your choice. **Automatic** prefers a real webcam over a phone,
+and a phone over another app's virtual camera. The OBS Virtual Camera isn't listed, because that's
+where Dustout sends its own picture.
+
+### 3. Pick the camera in your meeting app
 
 In Zoom / Meet / Teams video settings, choose **OBS Virtual Camera**. You should see yourself,
 live.
 
-### 3. Choose what's behind you
+### 4. Choose what's behind you
 
 The control panel's **Behind you** box has three choices:
 
@@ -187,7 +196,7 @@ If you trigger before a background is ready (no photo captured, or Live room has
 frame yet), Dustout shows the privacy shutter card instead, so you're never left visible by
 accident.
 
-### 4. Disappear and come back
+### 5. Disappear and come back
 
 | Action | Hand gesture (macOS) | Snap | macOS hotkey | Windows hotkey | Control panel |
 |---|---|---|---|---|---|
@@ -207,7 +216,7 @@ Hotkeys work while Zoom or any other app is in front. On macOS they need Dustout
 in your normal logged-in desktop session (not over SSH). If they don't fire, allow your
 terminal under System Settings → Privacy & Security → **Input Monitoring**.
 
-### 5. Tune the effect
+### 6. Tune the effect
 
 Use the panel on the right of the control page. Changes apply immediately.
 
@@ -266,6 +275,8 @@ a Stream Deck or a shell alias. Interactive API docs are at **http://127.0.0.1:8
 | Method and path | Body | Does |
 |---|---|---|
 | `GET /api/state` | | Current mode, settings, particle stats, permissions, virtual camera stats |
+| `GET /api/cameras` | | Cameras you can choose, the chosen one and the one in use |
+| `POST /api/camera` | `{"id": "…"}` from `/api/cameras`, or `{"id": null}` for automatic | Switch camera (409 if it isn't connected or can't be opened) |
 | `POST /api/background` | `{"mode": "live"}`, `{"mode": "image"}` or `{"mode": "capture"}` | Choose the background (409 if not available, e.g. no image uploaded yet) |
 | `POST /api/background/image` | the raw image file (max 25 MB) | Upload a background picture and switch to it (422 if it isn't an image) |
 | `POST /api/clean-plate` | | Capture the empty room photo (switches to `capture`) |
@@ -295,6 +306,7 @@ Style names: `slow_cinematic_drift`, `wind_right`, `wind_left`, `rising_upward`,
 
 | Problem | Fix |
 |---|---|
+| The picture shows another app's message, such as "Please start Iriun Webcam" | Dustout is using that app's virtual camera. Open the app, or connect a webcam and choose it under **Camera**. |
 | Meeting app has no "OBS Virtual Camera" | Approve the OBS camera extension (install step 3), then restart the meeting app. |
 | Meeting shows a frozen or black image, or the control panel says output goes to `loopback` | The OBS camera wasn't ready at startup, so frames went to the in-memory sink. Run `--check`, fix what `virtualcam.obs_mac` reports (often: `pip install pyvirtualcam` or approve the extension), and restart Dustout. |
 | Control panel says "Microphone permission is denied" | Allow your terminal under System Settings → Privacy & Security → Microphone, then restart. Hotkeys and buttons work meanwhile. |

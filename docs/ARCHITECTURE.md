@@ -74,6 +74,14 @@ contains live pixels outside the person mask, so `invisible` and `disintegrated`
 the live room. The live *read* gate still holds (the pacer and engine don't read frames), but
 detection misses can expose part of the user. The README states this trade-off.
 
+## Choosing a camera
+
+OpenCV only knows cameras by number, and the numbers change when a camera is plugged in.
+`pipeline/cameras.py` reads the same list in the same order from AVFoundation or DirectShow, so
+`LiveCameraSource` can look up a saved ID each time it opens. `DustoutRuntime.set_camera` reopens
+the source while the pacer keeps sending, drops the last camera's frames and learned room, and goes
+back to the last camera if the new one fails. The choice is kept in `~/.dustout/settings.json`.
+
 ## Hand gestures
 
 `GestureWorker` reads the newest frame from `TapFrameSource` about ten times a second, so it
@@ -129,6 +137,7 @@ constants in both files in sync.
 | `POST /api/config` | Partial config update; 422 on unknown keys or out-of-range values |
 | `POST /api/trigger`, `/api/restore` | Start the effect / go back to live |
 | `POST /api/override` | `{"mode": "invisible" \| "privacy_shutter" \| null}` |
+| `GET /api/cameras`, `POST /api/camera` | List cameras / switch to one by ID (`{"id": null}` for automatic) |
 | `POST /api/clean-plate` | Average recent frames into the empty-room reference |
 | `WS /ws/preview` | State on every change plus a heartbeat; `?frames=1` adds JPEG previews |
 

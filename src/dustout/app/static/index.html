@@ -37,6 +37,7 @@
   .seg button.on { background:var(--accent); color:#0b0d12; border-color:var(--accent); font-weight:600; }
   .seg button:disabled { opacity:.45; cursor:not-allowed; }
   .hint { color:var(--muted); font-size:12px; margin:8px 0 0; }
+  .hint:empty { display:none; }
   .file { display:inline-block; }
   .file input { position:absolute; width:1px; height:1px; opacity:0; }
   #gesture { display:flex; align-items:center; gap:10px; min-height:20px; margin-top:10px; color:var(--muted); font-size:12px; }
@@ -71,6 +72,11 @@
     </section>
   </div>
   <div>
+  <section id="camera-box" style="margin-bottom:20px" hidden>
+    <h2><label for="camera" style="all:unset">Camera</label></h2>
+    <select id="camera"></select>
+    <p class="hint" id="camera-hint" role="status"></p>
+  </section>
   <section>
     <h2>Behind you</h2>
     <div class="seg" role="group" aria-label="Background mode">
@@ -155,6 +161,47 @@ for (const [key] of SLIDERS) {
   el.onchange = async () => { await api("/api/config", { [key]: parseFloat(el.value) }); editing = false; };
 }
 
+let camerasShown = "", switching = false;
+async function loadCameras() {
+  if (switching) return;
+  const r = await fetch("/api/cameras").catch(() => null);
+  if (r && r.ok && !switching) showCameras(await r.json());
+}
+function showCameras(c) {
+  const key = JSON.stringify(c);
+  if (key === camerasShown) return;
+  camerasShown = key;
+  $("camera-box").hidden = !c.available;
+  const active = c.cameras.find((x) => x.id === c.active);
+  const names = c.cameras.map((x) => x.name);
+  const option = (value, text, off) => { const o = new Option(text, value); o.disabled = !!off; return o; };
+  $("camera").replaceChildren(
+    option("", active && c.selected === null ? `Automatic (${active.name})` : "Automatic"),
+    ...c.cameras.map((x, i) => {
+      const twin = names.indexOf(x.name) !== names.lastIndexOf(x.name) ? ` ${names.slice(0, i + 1).filter((n) => n === x.name).length}` : "";
+      return option(x.id, x.name + twin + (x.connected === false ? " (not connected)" : ""), x.connected === false);
+    }));
+  $("camera").value = c.selected ?? "";
+  const connected = c.cameras.filter((x) => x.connected !== false);
+  const missing = c.selected !== null && !connected.some((x) => x.id === c.selected);
+  $("camera-hint").textContent = !connected.length ? "No camera found. Connect one and it will appear here."
+    : missing && active ? `Your camera isn't connected, so ${active.name} is used instead.`
+    : active && active.kind === "virtual" ? `${active.name} gets its picture from another app. If you see a message instead of yourself, open that app, or connect a webcam and choose it here.`
+    : "";
+}
+$("camera").onchange = async (e) => {
+  switching = true;
+  e.target.disabled = true;
+  $("camera-hint").textContent = "Switching camera…";
+  await api("/api/camera", { id: e.target.value || null });
+  e.target.disabled = false;
+  switching = false;
+  camerasShown = "";
+  loadCameras();
+};
+setInterval(loadCameras, 3000);
+loadCameras();
+
 function render(s) {
   if (s.frame_jpeg) $("preview").src = "data:image/jpeg;base64," + s.frame_jpeg;
   setGesture(s.gestures || (s.triggers && s.triggers.gestures));
@@ -183,6 +230,7 @@ function render(s) {
   if (!s.has_clean_plate && bg.mode === "capture") notes.unshift("Step out of frame and click “Capture empty room” before disintegrating; otherwise the privacy shutter is used.");
   if (bg.available && bg.available.live === false) notes.push(`Live room and My image need person detection, which isn't available here (${bg.person_detection || "no model"}).`);
   if (bg.last_error) notes.push(bg.last_error);
+  if (s.camera && s.camera.last_error) notes.unshift(s.camera.last_error);
   if (s.triggers && s.triggers.last_error) notes.push(s.triggers.last_error);
   if (s.config.gesture_enabled && s.triggers && s.triggers.gestures && s.triggers.gestures.error) notes.push(s.triggers.gestures.error);
   $("notes").innerHTML = notes.length ? notes.map((n) => `<li>${escapeHtml(n)}</li>`).join("") : "<li style='color:var(--muted)'>All good.</li>";

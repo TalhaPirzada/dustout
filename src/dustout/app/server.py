@@ -15,9 +15,11 @@ from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import HTMLResponse, JSONResponse
 from starlette.concurrency import run_in_threadpool
 
+from dustout import __version__
 from dustout.app.runtime import (
     BACKGROUND_CAPTURE,
     BackgroundUnavailableError,
+    CameraUnavailableError,
     CleanPlateUnavailableError,
     DustoutRuntime,
 )
@@ -79,6 +81,7 @@ def create_app(
     person_segmenter: Any | None = None,
     enable_gestures: bool = False,
     hand_detector: Any | None = None,
+    settings_path: str | Path | None = None,
 ) -> FastAPI:
     """Build the Dustout FastAPI app.
 
@@ -91,6 +94,7 @@ def create_app(
     ``background`` picks how the empty room is made: ``"capture"`` (default here; a photo
     taken while you step out), ``"live"`` (no capture: you are removed from the live video)
     or ``"image"`` (a picture of your choice, given as ``background_image`` or uploaded).
+    ``settings_path`` is where the chosen camera is remembered.
     """
     runtime = DustoutRuntime(
         width=width,
@@ -111,6 +115,7 @@ def create_app(
         person_segmenter=person_segmenter,
         enable_gestures=enable_gestures,
         hand_detector=hand_detector,
+        settings_path=settings_path,
     )
 
     @asynccontextmanager
@@ -122,7 +127,7 @@ def create_app(
         finally:
             await run_in_threadpool(runtime.stop)
 
-    app = FastAPI(title="Dustout", version="0.1.0", lifespan=lifespan)
+    app = FastAPI(title="Dustout", version=__version__, lifespan=lifespan)
     app.state.runtime = runtime
 
     @app.get("/", response_class=HTMLResponse)
@@ -176,6 +181,24 @@ def create_app(
             return _error(503, str(exc))
         return {"has_clean_plate": True, "mode": str(runtime.state_machine.mode)}
 
+    @app.get("/api/cameras")
+    def get_cameras() -> dict[str, Any]:
+        return runtime.cameras()
+
+    @app.post("/api/camera")
+    async def post_camera(request: Request) -> Any:
+        """Choose a camera: {"id": one from /api/cameras} or {"id": null} for automatic."""
+        body = await _json_object(request)
+        if isinstance(body, JSONResponse):
+            return body
+        if "id" not in body or not (body["id"] is None or isinstance(body["id"], str)):
+            return _error(422, 'Body must contain "id": a camera id from /api/cameras, or null')
+        try:
+            await run_in_threadpool(runtime.set_camera, body["id"])
+        except CameraUnavailableError as exc:
+            return _error(409, str(exc))
+        return await run_in_threadpool(runtime.cameras)
+
     @app.post("/api/background")
     async def post_background(request: Request) -> Any:
         """Switch background mode: {"mode": "live" | "image" | "capture"}."""
@@ -224,16 +247,19 @@ def create_app(
                 await run_in_threadpool(runtime.ensure_started)
             await ws.send_json(await run_in_threadpool(runtime.state))
             last_token = runtime.change_token()
-            last_sent = last_frame = loop.time()
+            last_state = last_frame = loop.time()
             while True:
                 await asyncio.sleep(_WS_POLL_S)
                 now = loop.time()
                 token = runtime.change_token()
                 frame_due = want_frames and now - last_frame >= _WS_FRAME_INTERVAL_S
-                if token == last_token and not frame_due and now - last_sent < _WS_HEARTBEAT_S:
+                # Timed apart from the frames, which would otherwise keep putting it off.
+                state_due = token != last_token or now - last_state >= _WS_HEARTBEAT_S
+                if not state_due and not frame_due:
                     continue
-                if token != last_token or now - last_sent >= _WS_HEARTBEAT_S:
+                if state_due:
                     msg: dict[str, Any] = await run_in_threadpool(runtime.state)
+                    last_state = now
                 else:
                     msg = {"mode": token[1], "gestures": runtime.gesture_state()}
                 if frame_due:
@@ -241,7 +267,6 @@ def create_app(
                     last_frame = now
                 await ws.send_json(msg)
                 last_token = token
-                last_sent = now
         except (WebSocketDisconnect, RuntimeError):
             return
         finally:

@@ -19,6 +19,8 @@ DEFAULT_BACKGROUND_IMAGE = Path.home() / ".dustout" / "background.png"
 """Where an uploaded background picture is kept, so it survives restarts."""
 LEARNED_ROOM = Path.home() / ".dustout" / "room.png"
 """Where the learned room (without you in it) is kept, so it is sharp from the start."""
+SETTINGS = Path.home() / ".dustout" / "settings.json"
+"""Where the chosen camera is remembered."""
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -74,7 +76,7 @@ def _parser() -> argparse.ArgumentParser:
 def _diagnostics() -> dict[str, object]:
     from dustout.core.native_bridge import NativeEngineBridge
     from dustout.gestures import MacHandPoseDetector
-    from dustout.pipeline import probe_camera_permission
+    from dustout.pipeline import list_cameras, probe_camera_permission
     from dustout.triggers import PermissionStatusProvider
     from dustout.virtualcam import probe_obs_mac_status, probe_win_vcam_status
 
@@ -83,12 +85,14 @@ def _diagnostics() -> dict[str, object]:
     except Exception as exc:  # noqa: BLE001 - diagnostics must never crash
         native = {"available": False, "error": str(exc)}
     cam = probe_camera_permission()
+    cameras = list_cameras()
     hands = MacHandPoseDetector()
     report = PermissionStatusProvider().check_all()
     return {
         "version": __version__,
         "native_engine": native,
         "camera": {"state": cam.state, "device_count": cam.device_count, "detail": cam.detail},
+        "cameras": [f"{c.name} ({c.kind})" for c in cameras] if cameras is not None else None,
         "hand_gestures": {"available": hands.is_available(), "error": hands.last_error},
         "permissions": report.to_dict(),
         "virtualcam": {
@@ -149,6 +153,7 @@ def build_app(args: argparse.Namespace) -> FastAPI:
             background_image=image,
             background_image_path=saved_image,
             room_path=LEARNED_ROOM if args.source == "camera" else None,
+            settings_path=SETTINGS,
         )
 
     try:

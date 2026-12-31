@@ -152,6 +152,11 @@ class TapFrameSource(FrameSource):
         with self._lock:
             return self._latest
 
+    def forget_latest(self) -> None:
+        """Drop the newest frame, for example because it came from another camera."""
+        with self._lock:
+            self._latest = None
+
     def open(self, width: int = 640, height: int = 480, fps: int = 30) -> bool:
         return bool(self._inner.open(width, height, fps))
 
