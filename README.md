@@ -67,9 +67,40 @@ The apps aren't signed with a paid developer certificate, so the first start nee
 
 If the app doesn't start, look in `~/.dustout/dustout.log`.
 
-The rest of this page is about running Dustout from its source code.
+---
+
+## How to use it
+
+**Once, to set up**
+
+1. Install [OBS Studio](https://obsproject.com) 30 or later, open it and click **Start Virtual Camera**. On a Mac, approve the camera extension when macOS asks. Then quit OBS.
+2. Open Dustout, and allow the camera and microphone.
+3. Choose your webcam under **Camera**.
+4. Step out of view for about 3 seconds, so Dustout learns the room behind you.
+
+**In every call**
+
+1. Open Dustout first and leave it open. Closing it turns the camera off.
+2. In Zoom, Meet or Teams, choose **OBS Virtual Camera** as your camera.
+3. Disappear and come back in any of these ways:
+
+| | Disappear | Come back |
+|---|---|---|
+| **Button** | Disintegrate | Restore |
+| **Mac shortcut** | Cmd+Shift+D | Cmd+Shift+R |
+| **Windows shortcut** | Ctrl+Shift+D | Ctrl+Shift+R |
+| **Finger snap** | Snap near the microphone | |
+| **Hand sign** (Mac) | Hold ✋ still for a second | Hold 🤙 for a second |
+
+**Need to hide right now?** **Invisible** removes you without the effect. **Privacy shutter** covers the whole picture with a card, which is the safest choice.
+
+Try it alone in a test meeting before you use it in a real one.
+
+The same steps are in the app under **How to use**. [Use it](#use-it) explains every option.
 
 ---
+
+The rest of this page is about running Dustout from its source code.
 
 ## Requirements
 

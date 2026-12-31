@@ -42,6 +42,18 @@
   .file input { position:absolute; width:1px; height:1px; opacity:0; }
   #gesture { display:flex; align-items:center; gap:10px; min-height:20px; margin-top:10px; color:var(--muted); font-size:12px; }
   #gesture progress { width:120px; accent-color:var(--accent); }
+  #b-guide { margin-left:auto; }
+  dialog { width:min(600px, calc(100vw - 32px)); max-height:calc(100vh - 32px); overflow:auto; padding:24px; border:1px solid var(--line); border-radius:12px; background:var(--panel); color:var(--text); }
+  dialog::backdrop { background:rgb(0 0 0 / .6); }
+  dialog h1 { font-size:18px; margin:0 0 18px; }
+  dialog h2 { margin:18px 0 6px; }
+  dialog ol { margin:0; padding-left:20px; }
+  dialog li { margin-bottom:6px; }
+  dialog table { width:100%; border-collapse:collapse; margin:8px 0 16px; }
+  dialog th, dialog td { text-align:left; padding:7px 8px 7px 0; border-bottom:1px solid var(--line); }
+  dialog th { color:var(--muted); font-weight:500; }
+  dialog kbd { font:inherit; }
+  dialog form { text-align:right; }
   #err { color:var(--bad); min-height:1.4em; margin-top:8px; font-size:12px; }
 </style>
 </head>
@@ -50,7 +62,33 @@
   <h1>Dustout</h1>
   <span id="mode" class="mode">connecting…</span>
   <span id="plate" style="color:var(--muted);font-size:12px"></span>
+  <button id="b-guide" type="button">How to use</button>
 </header>
+<dialog id="guide" aria-labelledby="guide-title">
+  <h1 id="guide-title">How to use Dustout</h1>
+  <h2>Once, to set up</h2>
+  <ol>
+    <li>Install <b>OBS Studio</b> from obsproject.com, open it and click <b>Start Virtual Camera</b>.<span class="mac"> Approve the camera extension when macOS asks.</span> Then quit OBS, and restart Dustout if it was open.</li>
+    <li>Choose your webcam under <b>Camera</b>.</li>
+    <li>Step out of view for about 3 seconds, so Dustout learns the room behind you.</li>
+  </ol>
+  <h2>In every call</h2>
+  <ol>
+    <li>Leave Dustout open. Closing it turns the camera off.</li>
+    <li>In Zoom, Meet or Teams, choose <b>OBS Virtual Camera</b> as your camera.</li>
+    <li>Disappear and come back in any of these ways:</li>
+  </ol>
+  <table>
+    <tr><td></td><th scope="col">Disappear</th><th scope="col">Come back</th></tr>
+    <tr><th scope="row">Button</th><td>Disintegrate</td><td>Restore</td></tr>
+    <tr><th scope="row">Shortcut</th><td><kbd></kbd>+Shift+D</td><td><kbd></kbd>+Shift+R</td></tr>
+    <tr><th scope="row">Finger snap</th><td>Snap near the microphone</td><td></td></tr>
+    <tr class="mac"><th scope="row">Hand sign</th><td>Hold ✋ still for a second</td><td>Hold 🤙 for a second</td></tr>
+  </table>
+  <p><b>Need to hide right now?</b> <b>Invisible</b> removes you without the effect. <b>Privacy shutter</b> covers the whole picture with a card, which is the safest choice.</p>
+  <p>Try it alone in a test meeting before you use it in a real one.</p>
+  <form method="dialog"><button class="primary">Close</button></form>
+</dialog>
 <main>
   <div>
     <section>
@@ -107,6 +145,10 @@
   </div>
 </main>
 <script>
+const onMac = /Mac/.test(navigator.platform);
+for (const el of document.querySelectorAll("#guide .mac")) el.hidden = !onMac;
+for (const el of document.querySelectorAll("#guide kbd")) el.textContent = onMac ? "Cmd" : "Ctrl";
+document.getElementById("b-guide").onclick = () => document.getElementById("guide").showModal();
 const SLIDERS = [
   ["effect_duration", "Duration (s)", 0.5, 8, 0.1],
   ["particle_density", "Particle density", 0.1, 1, 0.05],
