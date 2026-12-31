@@ -1,0 +1,15 @@
+.venv/
+build/
+dist/
+models/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.DS_Store
+*.dylib
+*.so
+*.dll
+.vscode/
+/$PROBE_DIR/

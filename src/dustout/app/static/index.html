@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dustout</title>
+<style>
+  :root { --bg:#0f1115; --panel:#181b22; --line:#2a2f3a; --text:#e6e8ee; --muted:#9aa1b1; --accent:#8fb4ff; --warn:#ffb86b; --bad:#ff7b7b; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; background:var(--bg); color:var(--text); }
+  header { display:flex; align-items:center; gap:12px; padding:14px 20px; border-bottom:1px solid var(--line); }
+  header h1 { font-size:16px; margin:0; font-weight:600; }
+  .mode { padding:3px 10px; border-radius:999px; background:var(--line); font-size:12px; text-transform:uppercase; letter-spacing:.04em; }
+  .mode.live { background:#1f3b2a; color:#8fe3a8; }
+  .mode.disintegrating, .mode.disintegrated { background:#2c2a46; color:#c3b8ff; }
+  .mode.invisible { background:#24324a; color:var(--accent); }
+  .mode.privacy_shutter { background:#4a2424; color:var(--bad); }
+  main { display:grid; grid-template-columns:minmax(0,1fr) 340px; gap:20px; padding:20px; max-width:1200px; margin:auto; }
+  @media (max-width: 860px) { main { grid-template-columns:1fr; } }
+  section { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:16px; }
+  h2 { font-size:13px; margin:0 0 12px; color:var(--muted); font-weight:600; text-transform:uppercase; letter-spacing:.05em; }
+  #preview { width:100%; aspect-ratio:4/3; object-fit:contain; background:#000; border-radius:6px; display:block; }
+  .buttons { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+  button { font:inherit; padding:8px 14px; border-radius:6px; border:1px solid var(--line); background:#222734; color:var(--text); cursor:pointer; }
+  button:hover { border-color:var(--accent); }
+  button.primary { background:var(--accent); color:#0b0d12; border-color:var(--accent); font-weight:600; }
+  label { display:block; margin:10px 0 2px; color:var(--muted); font-size:12px; }
+  label output { float:right; color:var(--text); font-variant-numeric:tabular-nums; }
+  input[type=range], select { width:100%; }
+  select { font:inherit; padding:6px; background:#222734; color:var(--text); border:1px solid var(--line); border-radius:6px; }
+  ul { margin:0; padding-left:18px; }
+  .notes li { color:var(--warn); margin-bottom:4px; }
+  .stats { display:grid; grid-template-columns:auto 1fr; gap:2px 12px; font-size:12px; color:var(--muted); margin-top:12px; }
+  .stats b { color:var(--text); font-weight:500; }
+  .seg { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; }
+  .seg button { padding:8px 6px; }
+  .seg button.on { background:var(--accent); color:#0b0d12; border-color:var(--accent); font-weight:600; }
+  .seg button:disabled { opacity:.45; cursor:not-allowed; }
+  .hint { color:var(--muted); font-size:12px; margin:8px 0 0; }
+  .file { display:inline-block; }
+  .file input { position:absolute; width:1px; height:1px; opacity:0; }
+  #gesture { display:flex; align-items:center; gap:10px; min-height:20px; margin-top:10px; color:var(--muted); font-size:12px; }
+  #gesture progress { width:120px; accent-color:var(--accent); }
+  #err { color:var(--bad); min-height:1.4em; margin-top:8px; font-size:12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Dustout</h1>
+  <span id="mode" class="mode">connecting…</span>
+  <span id="plate" style="color:var(--muted);font-size:12px"></span>
+</header>
+<main>
+  <div>
+    <section>
+      <h2>What viewers see</h2>
+      <img id="preview" alt="Virtual camera output">
+      <div id="gesture"><span id="gesture-text"></span><progress id="gesture-bar" max="1" value="0" aria-label="Gesture hold progress" hidden></progress></div>
+      <div class="buttons">
+        <button id="b-trigger" class="primary">Disintegrate</button>
+        <button id="b-restore">Restore</button>
+        <button id="b-invisible">Invisible</button>
+        <button id="b-shutter">Privacy shutter</button>
+      </div>
+      <div id="err"></div>
+      <div class="stats" id="stats"></div>
+    </section>
+    <section style="margin-top:20px">
+      <h2>Status</h2>
+      <ul class="notes" id="notes"></ul>
+    </section>
+  </div>
+  <div>
+  <section>
+    <h2>Behind you</h2>
+    <div class="seg" role="group" aria-label="Background mode">
+      <button id="bg-live" data-mode="live" title="No capture needed: you are removed, the rest of the room stays live">Live room</button>
+      <button id="bg-image" data-mode="image" title="Show a picture of your choice after you vanish">My image</button>
+      <button id="bg-capture" data-mode="capture" title="Use a photo of the empty room">Room photo</button>
+    </div>
+    <p class="hint" id="bg-hint"></p>
+    <div class="buttons">
+      <label class="file"><input type="file" id="bg-file" accept="image/png,image/jpeg,image/webp,image/bmp"><button type="button" id="b-file">Choose image…</button></label>
+      <button id="b-plate" title="Step out of frame first">Capture empty room</button>
+    </div>
+  </section>
+  <section style="margin-top:20px">
+    <h2>Effect</h2>
+    <label for="style">Style</label>
+    <select id="style">
+      <option value="slow_cinematic_drift">Slow cinematic drift</option>
+      <option value="wind_right">Wind right</option>
+      <option value="wind_left">Wind left</option>
+      <option value="rising_upward">Rising upward</option>
+      <option value="outward_explosion">Outward explosion</option>
+    </select>
+    <div id="sliders"></div>
+    <label><input type="checkbox" id="snap_enabled"> Trigger on finger snap</label>
+    <label><input type="checkbox" id="gesture_enabled"> Hand gestures: hold ✋ to disappear, 🤙 to come back</label>
+  </section>
+  </div>
+</main>
+<script>
+const SLIDERS = [
+  ["effect_duration", "Duration (s)", 0.5, 8, 0.1],
+  ["particle_density", "Particle density", 0.1, 1, 0.05],
+  ["particle_size", "Particle size", 1, 12, 0.5],
+  ["wind_direction", "Wind direction (°)", 0, 360, 5],
+  ["wind_intensity", "Wind intensity", 0, 2, 0.05],
+  ["turbulence", "Turbulence", 0, 2, 0.05],
+  ["disintegration_spread", "Spread", 0.1, 1, 0.05],
+  ["fade_duration", "Fade (s)", 0.3, 5, 0.1],
+  ["snap_sensitivity", "Snap sensitivity", 0, 1, 0.05],
+];
+const $ = (id) => document.getElementById(id);
+const sliders = $("sliders");
+for (const [key, name, min, max, step] of SLIDERS) {
+  sliders.insertAdjacentHTML("beforeend",
+    `<label for="${key}">${name} <output id="${key}-v"></output></label>
+     <input type="range" id="${key}" min="${min}" max="${max}" step="${step}">`);
+}
+let editing = false;
+
+async function api(path, body) {
+  $("err").textContent = "";
+  const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" },
+                                body: body === undefined ? "{}" : JSON.stringify(body) });
+  if (!r.ok) { const j = await r.json().catch(() => ({})); $("err").textContent = j.detail || r.statusText; }
+}
+$("b-plate").onclick = () => api("/api/clean-plate");
+for (const b of document.querySelectorAll(".seg button")) b.onclick = () => api("/api/background", { mode: b.dataset.mode });
+$("b-file").onclick = () => $("bg-file").click();
+$("bg-file").onchange = async (e) => {
+  const f = e.target.files[0];
+  if (!f) return;
+  $("err").textContent = "";
+  const r = await fetch("/api/background/image", { method: "POST", headers: { "Content-Type": f.type || "application/octet-stream" }, body: f });
+  if (!r.ok) { const j = await r.json().catch(() => ({})); $("err").textContent = j.detail || r.statusText; }
+  e.target.value = "";
+};
+const BG_HINT = {
+  live: "You are found and removed from the live video automatically. Everything else in the room stays live. If you move the camera, the room is learned again.",
+  image: "Your picture replaces the room once you have vanished. Choose another image any time.",
+  capture: "Step out of frame and click “Capture empty room”. The photo is shown once you have vanished.",
+};
+$("b-trigger").onclick = () => api("/api/trigger");
+$("b-restore").onclick = () => api("/api/restore");
+$("b-invisible").onclick = () => api("/api/override", { mode: "invisible" });
+$("b-shutter").onclick = () => api("/api/override", { mode: "privacy_shutter" });
+$("style").onchange = (e) => api("/api/config", { style: e.target.value });
+for (const id of ["snap_enabled", "gesture_enabled"]) $(id).onchange = (e) => api("/api/config", { [id]: e.target.checked });
+for (const [key] of SLIDERS) {
+  const el = $(key);
+  el.oninput = () => { editing = true; $(key + "-v").textContent = el.value; };
+  el.onchange = async () => { await api("/api/config", { [key]: parseFloat(el.value) }); editing = false; };
+}
+
+function render(s) {
+  if (s.frame_jpeg) $("preview").src = "data:image/jpeg;base64," + s.frame_jpeg;
+  setGesture(s.gestures || (s.triggers && s.triggers.gestures));
+  if (!s.config) { if (s.mode) setMode(s.mode); return; }
+  setMode(s.mode);
+  const bg = s.background || { mode: "capture", available: {} };
+  for (const b of document.querySelectorAll(".seg button")) {
+    const m = b.dataset.mode;
+    b.classList.toggle("on", bg.mode === m);
+    b.disabled = m !== "image" && bg.available && bg.available[m] === false;
+  }
+  const seen = Math.round((bg.room_seen || 0) * 100), learned = seen >= 97;
+  $("bg-hint").textContent = bg.mode === "live" && s.has_clean_plate && !learned
+    ? `${seen}% of the room seen. Lean or step out of view for about 3 seconds and the rest turns sharp. Until then, what the camera can't see behind you is softly out of focus. You only need to do this once: the room is remembered.`
+    : BG_HINT[bg.mode] || "";
+  $("b-plate").style.display = bg.mode === "capture" ? "" : "none";
+  $("plate").textContent = bg.mode === "live" ? (!s.has_clean_plate ? "starting…" : learned ? "room learned" : `room ${seen}% learned`)
+    : bg.mode === "image" ? "custom image" : (s.has_clean_plate ? "empty-room photo captured" : "no empty-room photo yet");
+  if (!editing) {
+    $("style").value = s.config.style;
+    $("snap_enabled").checked = s.config.snap_enabled;
+    $("gesture_enabled").checked = s.config.gesture_enabled;
+    for (const [key] of SLIDERS) { $(key).value = s.config[key]; $(key + "-v").textContent = s.config[key]; }
+  }
+  const notes = [...(s.limitations || [])];
+  if (!s.has_clean_plate && bg.mode === "capture") notes.unshift("Step out of frame and click “Capture empty room” before disintegrating; otherwise the privacy shutter is used.");
+  if (bg.available && bg.available.live === false) notes.push(`Live room and My image need person detection, which isn't available here (${bg.person_detection || "no model"}).`);
+  if (bg.last_error) notes.push(bg.last_error);
+  if (s.triggers && s.triggers.last_error) notes.push(s.triggers.last_error);
+  if (s.config.gesture_enabled && s.triggers && s.triggers.gestures && s.triggers.gestures.error) notes.push(s.triggers.gestures.error);
+  $("notes").innerHTML = notes.length ? notes.map((n) => `<li>${escapeHtml(n)}</li>`).join("") : "<li style='color:var(--muted)'>All good.</li>";
+  const e = s.effect || {}, v = s.virtualcam || {}, p = s.pacer || {};
+  $("stats").innerHTML = [
+    ["Output", `${p.measured_fps ?? 0} fps → ${v.backend ?? "?"}`],
+    ["Particles", `${e.active_particles ?? 0} (${e.backend}, tier ${e.quality_tier})`],
+    ["Render", `${e.render_ms ?? 0} ms`],
+    ["Snap listening", s.triggers && s.triggers.snap_listening ? "yes" : "no"],
+    ["Hotkeys", s.triggers && s.triggers.hotkeys_active ? "yes" : "no"],
+  ].map(([k, val]) => `<span>${k}</span><b>${escapeHtml(String(val))}</b>`).join("");
+}
+const GESTURE_TEXT = {
+  open_palm: ["Hold an open palm ✋ still to disappear", "✋ Keep holding to disappear"],
+  call_me: ["Hold 🤙 to come back", "🤙 Keep holding to come back"],
+};
+function setGesture(g) {
+  const text = g && g.listening && GESTURE_TEXT[g.expected];
+  const holding = !!text && g.holding;
+  $("gesture-bar").hidden = !holding;
+  $("gesture-bar").value = holding ? g.progress : 0;
+  $("gesture-text").textContent = text ? text[holding ? 1 : 0] : "";
+}
+function setMode(m) { const el = $("mode"); el.textContent = m.replace("_", " "); el.className = "mode " + m; }
+function escapeHtml(t) { return t.replace(/[&<>"']/g, (c) => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c])); }
+
+function connect() {
+  const ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws/preview?frames=1`);
+  ws.onmessage = (ev) => render(JSON.parse(ev.data));
+  ws.onclose = () => { setMode("disconnected"); setTimeout(connect, 1000); };
+}
+connect();
+</script>
+</body>
+</html>

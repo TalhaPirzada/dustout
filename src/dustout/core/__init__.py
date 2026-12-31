@@ -1,0 +1,77 @@
+"""Public exports for Dustout core state, controls, determinism, and native bridge."""
+
+from dustout.core.clock import Clock, FixedClock, SystemClock
+from dustout.core.config import (
+    ALL_CONTROL_FIELDS,
+    CONTROL_BOUNDS,
+    DEFAULT_NON_PRESET_CONTROLS,
+    PRESET_FIELDS,
+    STYLE_PRESETS,
+    EffectConfig,
+)
+from dustout.core.native_bridge import (
+    EXPECTED_ABI_VERSION,
+    CGfEffectConfig,
+    CGfMetrics,
+    CGfVersionInfo,
+    DegradationTier,
+    NativeABIMismatchError,
+    NativeBackend,
+    NativeDisintegrationStyle,
+    NativeEngineBridge,
+    NativeEngineError,
+    NativeEngineHandle,
+    NativeLibraryNotFoundError,
+    NativeStatus,
+    find_native_library,
+)
+from dustout.core.rng import SeededRNG
+from dustout.core.state_machine import ModeStateMachine
+from dustout.core.types import (
+    AudioChunk,
+    DisintegrationStyle,
+    Frame,
+    MaskResult,
+    ParticleMetrics,
+    PipelineMode,
+    QualityTier,
+    TriggerEvent,
+    TriggerSource,
+)
+
+__all__ = [
+    "ALL_CONTROL_FIELDS",
+    "AudioChunk",
+    "CGfEffectConfig",
+    "CGfMetrics",
+    "CGfVersionInfo",
+    "CONTROL_BOUNDS",
+    "Clock",
+    "DEFAULT_NON_PRESET_CONTROLS",
+    "DegradationTier",
+    "DisintegrationStyle",
+    "EXPECTED_ABI_VERSION",
+    "EffectConfig",
+    "FixedClock",
+    "Frame",
+    "MaskResult",
+    "ModeStateMachine",
+    "NativeABIMismatchError",
+    "NativeBackend",
+    "NativeDisintegrationStyle",
+    "NativeEngineBridge",
+    "NativeEngineError",
+    "NativeEngineHandle",
+    "NativeLibraryNotFoundError",
+    "NativeStatus",
+    "PRESET_FIELDS",
+    "ParticleMetrics",
+    "PipelineMode",
+    "QualityTier",
+    "STYLE_PRESETS",
+    "SeededRNG",
+    "SystemClock",
+    "TriggerEvent",
+    "TriggerSource",
+    "find_native_library",
+]

@@ -1,0 +1,65 @@
+# Builds the Mac and Windows apps on GitHub's own machines.
+# Start it from the Actions tab, or push a tag such as v0.1.0 to also publish a release.
+name: Build apps
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      - name: Build
+        shell: powershell
+        run: scripts\package_windows.ps1 -Python python
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Dustout-windows
+          path: dist/*.zip
+          if-no-files-found: error
+
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install uv
+        run: brew install uv
+      - name: Build
+        run: bash scripts/package_mac.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Dustout-mac
+          path: dist/*.dmg
+          if-no-files-found: error
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: [windows, mac]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: apps
+          merge-multiple: true
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: >
+          gh release create "$TAG" apps/*.dmg apps/*.zip
+          --verify-tag --title "Dustout ${TAG#v}" --notes-file packaging/release_notes.md
