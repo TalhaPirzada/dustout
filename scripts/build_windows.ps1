@@ -54,11 +54,12 @@ function Invoke-CMakeBuild([string]$SourceDir, [string]$OutDir, [string]$LibName
     $genArgs = Get-GeneratorArgs
     Write-Host "== Configuring $LibName ($Config) -> $OutDir"
     # Link the C++ runtime in, so the DLL also loads on PCs without the VC++ redistributable.
-    & cmake -S $SourceDir -B $OutDir @genArgs '-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded$<$<CONFIG:Debug>:Debug>'
+    # Out-Host keeps cmake's messages on screen instead of in this function's return value.
+    & cmake -S $SourceDir -B $OutDir @genArgs '-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded$<$<CONFIG:Debug>:Debug>' | Out-Host
     if ($LASTEXITCODE -ne 0) { throw "cmake configure failed for $LibName" }
 
     Write-Host "== Building $LibName"
-    & cmake --build $OutDir --config $Config --parallel
+    & cmake --build $OutDir --config $Config --parallel | Out-Host
     if ($LASTEXITCODE -ne 0) { throw "cmake build failed for $LibName" }
 
     $dll = Join-Path $OutDir "$LibName.dll"

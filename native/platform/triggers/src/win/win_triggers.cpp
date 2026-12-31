@@ -5,6 +5,9 @@
 #ifndef WIN32_LEAN_AND_MEAN
 #  define WIN32_LEAN_AND_MEAN
 #endif
+#ifndef NOMINMAX
+#  define NOMINMAX  // keep windows.h from breaking std::min and std::max
+#endif
 #include <windows.h>
 #include <audioclient.h>
 #include <mmdeviceapi.h>
@@ -15,6 +18,7 @@
 #include <cstring>
 #include <mutex>
 #include <new>
+#include <string>
 #include <thread>
 #include <unordered_map>
 #include <vector>
