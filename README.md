@@ -16,7 +16,7 @@ picture it keeps is your room without you in it (`~/.dustout/room.png`), so it l
 from the start next time. Delete that file whenever you like.
 
 - Five dust styles: slow cinematic drift (default), wind right, wind left, rising upward, outward explosion.
-- Hands-only control (macOS): hold up an open palm ✋ to disappear, 🤙 to come back.
+- Hands-only control: hold up an open palm ✋ to disappear, 🤙 to come back.
 - Eleven live controls: duration, density, particle size, wind direction and strength, turbulence, spread, fade, snap sensitivity, snap on/off, gestures on/off.
 - Three backgrounds: **Live room** (no setup, the room keeps moving), **My image** (any picture you upload) or **Room photo** (a captured photo of the empty room).
 - Instant **Invisible** (show the room without you right away) and **Privacy shutter** (a static card) modes.
@@ -90,7 +90,7 @@ If the app doesn't start, look in `~/.dustout/dustout.log`.
 | **Mac shortcut** | Cmd+Shift+D | Cmd+Shift+R |
 | **Windows shortcut** | Ctrl+Shift+D | Ctrl+Shift+R |
 | **Finger snap** | Snap near the microphone | |
-| **Hand sign** (Mac) | Hold ✋ still for a second | Hold 🤙 for a second |
+| **Hand sign** | Hold ✋ still for a second | Hold 🤙 for a second |
 
 **Need to hide right now?** **Invisible** removes you without the effect. **Privacy shutter** covers the whole picture with a card, which is the safest choice.
 
@@ -164,7 +164,7 @@ The libraries land in `build/native/`. Dustout finds them there automatically.
 This prints JSON diagnostics. Look for:
 
 - `native_engine` shows an ABI version (not an error).
-- `hand_gestures.available` is `true` (macOS only).
+- `hand_gestures.available` is `true`.
 - `camera.state` is `granted` (or `not_determined` before the first run).
 - `virtualcam.obs_mac` contains `ready=True`. If not, its `limitation_reason` says exactly what's missing.
 
@@ -193,7 +193,8 @@ where Dustout sends its own picture.
 ### 3. Pick the camera in your meeting app
 
 In Zoom / Meet / Teams video settings, choose **OBS Virtual Camera**. You should see yourself,
-live.
+live. Don't choose your webcam there: Dustout is using it, and on Windows the meeting app then says
+that another app is using the camera.
 
 ### 4. Choose what's behind you
 
@@ -215,7 +216,7 @@ room has been seen. You only need to do this once: Dustout remembers the room, a
 the light, and learns it again if the camera has moved.
 
 Live room and My image need person detection: built in on macOS (Apple Vision). On Windows,
-the packaged app includes a model; from source, run `python scripts/get_person_model.py` and
+the packaged app includes a model; from source, run `python scripts/get_models.py` and
 `pip install onnxruntime`. Without it, only Room photo is offered.
 
 > **Privacy note.** In **Live room** mode, the meeting still sees live camera pixels everywhere
@@ -229,7 +230,7 @@ accident.
 
 ### 5. Disappear and come back
 
-| Action | Hand gesture (macOS) | Snap | macOS hotkey | Windows hotkey | Control panel |
+| Action | Hand gesture | Snap | macOS hotkey | Windows hotkey | Control panel |
 |---|---|---|---|---|---|
 | Dissolve into dust | Hold an open palm ✋ still for about 1 s | Snap your fingers | Cmd+Shift+D | Ctrl+Shift+D | **Disintegrate** |
 | Come back (live camera) | Hold 🤙 for about 1 s | | Cmd+Shift+R | Ctrl+Shift+R | **Restore** |
@@ -279,7 +280,7 @@ Stop Dustout with **Ctrl+C** in the terminal.
 | Flag | Default | Meaning |
 |---|---|---|
 | `--source camera\|synthetic` | `camera` | `synthetic` uses a generated test person, so you need no webcam |
-| `--sink auto\|obs_mac\|win_vcam\|loopback\|recorder` | `auto` | Where frames go. `auto` picks the OBS camera if it's ready, otherwise an in-memory sink (no app will see it) |
+| `--sink auto\|obs_mac\|win_vcam\|loopback\|recorder` | `auto` | Where frames go. `auto` uses the OBS camera, and keeps trying while it's missing or busy. `loopback` keeps the picture in memory (no app will see it) |
 | `--background live\|image\|capture` | `live` | What replaces you: the live room, your picture, or a captured photo |
 | `--background-image PATH` | | Use this picture (PNG/JPEG/WebP). Implies `--background image` |
 | `--width`, `--height`, `--fps` | `1280`, `720`, `30` | Output size and frame rate |
@@ -338,17 +339,18 @@ Style names: `slow_cinematic_drift`, `wind_right`, `wind_left`, `rising_upward`,
 | Problem | Fix |
 |---|---|
 | The picture shows another app's message, such as "Please start Iriun Webcam" | Dustout is using that app's virtual camera. Open the app, or connect a webcam and choose it under **Camera**. |
+| Meeting app says another app is using the camera | Your webcam is chosen there, and Dustout is already using it. Choose **OBS Virtual Camera** instead. If it isn't in the list, install OBS Studio, then restart the meeting app or browser. |
 | Meeting app has no "OBS Virtual Camera" | Approve the OBS camera extension (install step 3), then restart the meeting app. |
-| Meeting shows a frozen or black image, or the control panel says output goes to `loopback` | The OBS camera wasn't ready at startup, so frames went to the in-memory sink. Run `--check`, fix what `virtualcam.obs_mac` reports (often: `pip install pyvirtualcam` or approve the extension), and restart Dustout. |
+| Control panel says meeting apps can't see Dustout yet | Do what the message says: install OBS Studio, or click **Stop Virtual Camera** in OBS. Dustout then connects by itself. If it doesn't, run `--check` and read `limitation_reason` under `virtualcam`. |
 | Control panel says "Microphone permission is denied" | Allow your terminal under System Settings → Privacy & Security → Microphone, then restart. Hotkeys and buttons work meanwhile. |
 | Snap doesn't trigger | Raise snap sensitivity, snap closer to the mic, and check snap is enabled. |
 | Snap triggers by itself | Lower snap sensitivity, or turn snap off and use the hotkey. |
-| A gesture isn't recognized | Keep the whole hand, wrist included, in view and evenly lit, a bit away from your face. Hold it until the bar fills, then lower it before the next one. The first gesture after starting can take several seconds while macOS loads the hand model. |
+| A gesture isn't recognized | Keep the whole hand, wrist included, in view and evenly lit, a bit away from your face. Hold it until the bar fills, then lower it before the next one. The first gesture after starting can take several seconds while the hand model loads. |
 | Control panel says the Vision library is too old or missing | Run `bash native/platform/vision/build_vision.sh` and restart. |
 | Live room is out of focus, or has a soft patch where you sit | That part of the room was never seen. Step out of view for about 3 seconds. |
 | Live room shows something that is no longer there | It was moved while hidden behind you. Step aside briefly, and that part is learned again. |
 | Live room: part of you stays visible | Better, even lighting helps the detector. For guaranteed privacy use My image, Room photo or the privacy shutter. |
-| "Live room" and "My image" are greyed out | No person-detection model is available (Windows without an ONNX model). Run `python scripts/get_person_model.py`, or use Room photo. |
+| "Live room" and "My image" are greyed out | No person-detection model is available (Windows without an ONNX model). Run `python scripts/get_models.py`, or use Room photo. |
 | Room photo: parts of the room dissolve, or bits of you stay | Recapture the empty room with nothing else moved, and keep lighting steady. |
 | Dissolve looks choppy | Use `--width 960 --height 540`, lower particle density, or close other heavy apps. Quality also lowers itself automatically. |
 | `native_engine` error in `--check` | Re-run `bash scripts/build_native.sh`. To use a library elsewhere, set `DUSTOUT_ENGINE_LIB` to its path. |
@@ -370,7 +372,7 @@ Environment variables (optional): `DUSTOUT_ENGINE_LIB`, `DUSTOUT_TRIGGERS_LIB` a
 .venv/bin/python -m pytest -q
 ```
 
-The full suite (397 tests) takes about 5 minutes and needs no camera, microphone or OBS:
+The full suite (424 tests) takes about 5 minutes and needs no camera, microphone or OBS:
 everything uses generated video and audio. For quick feedback, run the unit tests:
 
 ```bash
@@ -390,7 +392,7 @@ src/dustout/
   segmentation/  finding the person (background difference, Apple Vision, ONNX)
   particles/     the dust effect and automatic quality tiers
   audio/         microphone streams and finger-snap detection
-  gestures/      hand detection (Apple Vision) and held-gesture recognition
+  gestures/      hand detection (Apple Vision, or ONNX models on Windows) and held-gesture recognition
   triggers/      trigger bus, global hotkeys, OS permission checks
   virtualcam/    OBS virtual camera (macOS/Windows) and test sinks
   app/           runtime wiring, FastAPI control panel and API, command line, desktop window
@@ -407,7 +409,7 @@ constant in one, change it in the other, then rebuild with `scripts/build_native
 
 ### Known limitations
 
-- Hand gestures work on macOS only. They are tested with drawn hands and simulated movement,
+- Hand gestures are tested with drawn hands, simulated movement and still photos of real hands,
   not with recordings of real people.
 - Particles render on the CPU. The engine reports the CPU backend; Metal and OpenGL backends
   are not written yet (CMake picks them up automatically if added).

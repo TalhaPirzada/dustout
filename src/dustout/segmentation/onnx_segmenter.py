@@ -30,7 +30,7 @@ from dustout.segmentation.conditioning import (
 def find_person_model() -> Path | None:
     """The person-detection model to use: ``DUSTOUT_PERSON_MODEL``, or the installed one.
 
-    ``scripts/get_person_model.py`` installs it as ``models/person.onnx``.
+    ``scripts/get_models.py`` installs it as ``models/person.onnx``.
     """
     env_path = os.environ.get("DUSTOUT_PERSON_MODEL")
     candidates = [Path(env_path)] if env_path else []

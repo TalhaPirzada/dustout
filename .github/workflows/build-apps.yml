@@ -22,6 +22,22 @@ jobs:
       - name: Build
         shell: powershell
         run: scripts\package_windows.ps1 -Python python
+      - name: Test hands and cameras
+        shell: powershell
+        run: |
+          build\app\venv\Scripts\python.exe -m pip install --quiet pytest httpx
+          $env:PYTHONPATH = "src"
+          build\app\venv\Scripts\python.exe -m pytest -q tests/unit/test_gestures.py tests/unit/test_auto_camera.py tests/unit/test_cameras.py
+      - name: Open the OBS camera in Chrome
+        shell: powershell
+        timeout-minutes: 10
+        run: build\app\venv\Scripts\python.exe packaging\check_windows_camera.py build\app\dist\Dustout\Dustout.exe
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: seen-by-chrome
+          path: seen-by-chrome.png
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v7
         with:
           name: Dustout-windows

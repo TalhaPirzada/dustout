@@ -25,12 +25,12 @@ bundled = ["pyvirtualcam", "pywebview", "numpy", "opencv-python-headless", "pill
 bundled += ["fastapi", "uvicorn", "websockets", "pydantic"] + ([] if MAC else ["onnxruntime"])
 for package in bundled:
     datas += copy_metadata(package, recursive=True)
-model = ROOT / "models" / "person.onnx"
+models = [ROOT / "models" / name for name in ("person.onnx", "palm.onnx", "hand.onnx", "LICENSE.txt")]
 hidden = collect_submodules("dustout") + collect_submodules("pyvirtualcam")
-if not MAC:  # macOS has person detection built in
-    if not model.is_file():
-        raise SystemExit("models/person.onnx is missing: run scripts/get_person_model.py first")
-    datas.append((str(model), "models"))
+if not MAC:  # finding people and hands is built into macOS
+    if not all(model.is_file() for model in models):
+        raise SystemExit("A model is missing: run scripts/get_models.py first")
+    datas += [(str(model), "models") for model in models]
     hidden.append("onnxruntime")
 
 a = Analysis(

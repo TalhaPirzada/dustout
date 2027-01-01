@@ -4,8 +4,8 @@
 
 .DESCRIPTION
     Run on 64-bit Windows with Python 3.14, CMake and the Visual Studio 2022 C++ build tools.
-    Downloads the Python packages in packaging\requirements.txt and the person-detection
-    model (scripts\get_person_model.py). The finished app is started once to prove it works.
+    Downloads the Python packages in packaging\requirements.txt and the detection
+    models (scripts\get_models.py). The finished app is started once to prove it works.
 
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File scripts\package_windows.ps1
@@ -42,7 +42,7 @@ if (-not (Test-Path $VenvPython)) {
     else { Invoke-Checked "Python environment" { & py -3.14 -m venv $Venv } }
 }
 Invoke-Checked "Python packages" { & $VenvPython -m pip install --quiet --disable-pip-version-check -r (Join-Path $Root "packaging\requirements.txt") }
-Invoke-Checked "Person model" { & $VenvPython (Join-Path $PSScriptRoot "get_person_model.py") }
+Invoke-Checked "Detection models" { & $VenvPython (Join-Path $PSScriptRoot "get_models.py") }
 Invoke-Checked "App" {
     & $VenvPython -m PyInstaller --noconfirm --clean --log-level WARN `
         --workpath (Join-Path $Work "pyinstaller") --distpath (Join-Path $Work "dist") `

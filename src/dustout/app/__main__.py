@@ -75,7 +75,7 @@ def _parser() -> argparse.ArgumentParser:
 
 def _diagnostics() -> dict[str, object]:
     from dustout.core.native_bridge import NativeEngineBridge
-    from dustout.gestures import MacHandPoseDetector
+    from dustout.gestures import create_hand_detector
     from dustout.pipeline import list_cameras, probe_camera_permission
     from dustout.triggers import PermissionStatusProvider
     from dustout.virtualcam import probe_obs_mac_status, probe_win_vcam_status
@@ -86,7 +86,7 @@ def _diagnostics() -> dict[str, object]:
         native = {"available": False, "error": str(exc)}
     cam = probe_camera_permission()
     cameras = list_cameras()
-    hands = MacHandPoseDetector()
+    hands = create_hand_detector()
     report = PermissionStatusProvider().check_all()
     return {
         "version": __version__,

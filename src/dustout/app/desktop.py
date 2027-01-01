@@ -198,6 +198,8 @@ class DesktopApp:
 
 def _self_test(args: Any, report_file: Path) -> int:
     """Run the whole pipeline for a few seconds with a test person, without any window."""
+    from dustout.virtualcam import probe_obs_mac_status, probe_win_vcam_status
+
     args.source, args.sink = "synthetic", "loopback"
     args.no_audio = args.no_hotkeys = True
     args.port = _any_free_port(args.host)
@@ -215,10 +217,15 @@ def _self_test(args: Any, report_file: Path) -> int:
         finally:
             server.stop()
         state = report["state"]
+        gestures = state["triggers"]["gestures"]
         report["checks"] = checks = {
             "panel": report["panel"],
             "native_engine": report["diagnostics"]["native_engine"].get("available", True),
             "live_room": state["background"]["available"]["live"],
+            "hand_gestures": gestures["listening"] and not gestures["error"],
+            "virtual_camera_library": any(
+                status.details.get("pyvirtualcam_installed") for status in (probe_obs_mac_status(), probe_win_vcam_status())
+            ),
             "video_running": state["pacer"]["running"] and state["virtualcam"]["frames_sent"] > 0,
         }
         report["ok"] = all(checks.values())

@@ -24,7 +24,7 @@ Meeting apps only ever see the virtual camera's output.
 | `segmentation` | `ForegroundSegmenter` (default: background-difference against the clean plate; Apple Vision and MediaPipe backends via `SegmenterRouter`), which outputs a soft mask and an edge-distance map |
 | `particles` | `ParticleEngine` (the dust effect) and `HardwareDegradationMonitor` (quality tiers) |
 | `audio` | Shared-mode mic streams (CoreAudio / WASAPI / fixtures) and the `SnapDetector` transient classifier |
-| `gestures` | `MacHandPoseDetector` (Apple Vision landmarks), `GestureRecognizer` (which gesture, held how long) and `GestureWorker` |
+| `gestures` | `MacHandPoseDetector` (Apple Vision landmarks) or, on Windows, `OnnxHandPoseDetector` (MediaPipe models), `GestureRecognizer` (which gesture, held how long) and `GestureWorker` |
 | `triggers` | `TriggerBus` (single entry point for snap/gesture/hotkey/UI/API), global hotkeys, OS permission probes |
 | `virtualcam` | `VirtualCameraSink` implementations: OBS (macOS/Windows), loopback, recorder |
 | `app` | `DustoutRuntime` (wires everything), the FastAPI control plane, the CLI, and `desktop.py` (the packaged app: the panel in a pywebview window) |

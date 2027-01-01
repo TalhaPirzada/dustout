@@ -97,6 +97,11 @@ class VirtualCameraSink(ABC):
         self._first_send_wall_ns: int | None = None
         self._last_send_wall_ns: int | None = None
 
+    @property
+    def problem(self) -> str | None:
+        """Why other apps can't see the picture, in words for the person using Dustout."""
+        return None
+
     @abstractmethod
     def open(self, width: int, height: int, fps: int) -> bool:
         """Open the virtual camera stream with the given geometry and frame rate."""

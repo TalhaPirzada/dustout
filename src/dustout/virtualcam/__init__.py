@@ -5,6 +5,7 @@ from __future__ import annotations
 import sys
 from typing import Any
 
+from dustout.virtualcam.auto import AutoVirtualCamSink
 from dustout.virtualcam.loopback import FrameSequenceRecorderSink, LoopbackVirtualCamSink
 from dustout.virtualcam.obs_mac import (
     CMIODeviceInfo,
@@ -33,10 +34,10 @@ def create_virtual_cam_sink(prefer: str = "auto", **kwargs: Any) -> VirtualCamer
     if prefer == "win_vcam":
         return WinVirtualCamSink(**kwargs)
     if prefer == "auto":
-        if sys.platform == "darwin" and probe_obs_mac_status().ready:
-            return ObsMacVirtualCamSink(**kwargs)
-        if sys.platform == "win32" and probe_win_vcam_status().ready:
-            return WinVirtualCamSink(**kwargs)
+        if sys.platform == "darwin":
+            return AutoVirtualCamSink(ObsMacVirtualCamSink(**kwargs))
+        if sys.platform == "win32":
+            return AutoVirtualCamSink(WinVirtualCamSink(**kwargs))
         return LoopbackVirtualCamSink()
     raise ValueError(
         f"Unknown virtual camera preference {prefer!r}; "
@@ -45,6 +46,7 @@ def create_virtual_cam_sink(prefer: str = "auto", **kwargs: Any) -> VirtualCamer
 
 
 __all__ = [
+    "AutoVirtualCamSink",
     "CMIODeviceInfo",
     "FrameSequenceRecorderSink",
     "LoopbackVirtualCamSink",

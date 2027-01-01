@@ -18,7 +18,7 @@ from dustout.core.clock import SystemClock
 from dustout.core.config import EffectConfig
 from dustout.core.state_machine import ModeStateMachine
 from dustout.core.types import PipelineMode, TriggerEvent, TriggerSource
-from dustout.gestures import Gesture, GestureWorker, MacHandPoseDetector
+from dustout.gestures import Gesture, GestureWorker, create_hand_detector
 from dustout.particles import HardwareDegradationMonitor, ParticleEngine
 from dustout.pipeline import (
     Camera,
@@ -184,7 +184,7 @@ class DustoutRuntime:
         self._gestures: GestureWorker | None = None
         self._gesture_error: str | None = None
         if enable_gestures:
-            detector = hand_detector if hand_detector is not None else MacHandPoseDetector()
+            detector = hand_detector if hand_detector is not None else create_hand_detector()
             if detector.is_available():
                 self._gestures = GestureWorker(
                     self.source, detector, self._on_gesture, enabled=self._config.gesture_enabled
@@ -754,6 +754,7 @@ class DustoutRuntime:
             "virtualcam": {
                 "backend": vstats.backend,
                 "is_open": vstats.is_open,
+                "problem": self.sink.problem,
                 "frames_sent": vstats.frames_sent,
                 "reopen_count": vstats.reopen_count,
                 "disconnect_count": vstats.disconnect_count,

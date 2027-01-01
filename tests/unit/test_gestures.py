@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import sys
 import time
+from importlib.util import find_spec
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -16,9 +18,12 @@ from dustout.gestures import (
     Gesture,
     GestureRecognizer,
     GestureWorker,
+    HandPoseError,
     MacHandPoseDetector,
+    OnnxHandPoseDetector,
     classify_hand,
 )
+from dustout.gestures.hand_onnx import _distinct, find_hand_models
 from dustout.pipeline.live_background import TapFrameSource
 
 W, H = 640, 480
@@ -86,6 +91,110 @@ def test_call_me_survives_a_misplaced_little_finger_joint() -> None:
     wrist, tip = hand[0, :2] * (W, H), hand[20, :2] * (W, H)
     hand[18, :2] = (wrist + (tip - wrist) * 0.95) / (W, H)  # as Vision really reports it
     assert classify_hand(hand, W, H) is CALL
+
+
+# ------------------------------------------------------------------ Windows detector
+class FakeModel:
+    """Stands in for an ONNX session: ``answer`` turns the picture it is shown into outputs."""
+
+    def __init__(self, answer) -> None:
+        self.answer, self.seen = answer, []
+
+    def get_inputs(self):
+        return [SimpleNamespace(name="input")]
+
+    def run(self, _outputs, inputs):
+        picture = inputs["input"][0]
+        self.seen.append(picture)
+        return self.answer(picture)
+
+
+def _palm_answer(wrist, middle_base, side: float):
+    """Palm model output for one palm, given in pixels of the model's 192x192 picture."""
+    points, scores = np.zeros((1, 2016, 18), np.float32), np.full((1, 2016, 1), -20, np.float32)
+    anchor = np.array([0.5, 0.5]) / 24 * 192  # the first one
+    centre = (np.add(wrist, middle_base)) / 2
+    points[0, 0, :4] = *(centre - anchor), side, side
+    points[0, 0, 4:] = np.tile(centre - anchor, 7)
+    points[0, 0, 4:6], points[0, 0, 8:10] = wrist - anchor, middle_base - anchor
+    scores[0, 0] = 5
+    return [points, scores]
+
+
+def _detector(tmp_path: Path, palm, joints) -> OnnxHandPoseDetector:
+    for name in ("palm.onnx", "hand.onnx"):
+        (tmp_path / name).write_bytes(b"")
+    models = {"palm.onnx": FakeModel(palm), "hand.onnx": FakeModel(joints)}
+    detector = OnnxHandPoseDetector(tmp_path, session_factory=lambda path: models[Path(path).name])
+    detector.models = models  # type: ignore[attr-defined]
+    return detector
+
+
+def _joints_answer(points, score: float = 0.9):
+    joints = np.zeros((1, 63), np.float32)
+    joints.reshape(21, 3)[:, :2] = points
+    return [joints, np.array([[score]]), np.array([[1.0]]), np.zeros((1, 63))]
+
+
+NO_PALM = [np.zeros((1, 2016, 18), np.float32), np.full((1, 2016, 1), -20, np.float32)]
+
+
+@pytest.mark.parametrize("tilt", [0.0, 35.0, -120.0])
+def test_joints_land_where_the_hand_is(tmp_path: Path, tilt: float) -> None:
+    # A 384x384 picture is exactly twice the palm model's, so its pixels are easy to follow.
+    up = np.array([np.sin(np.radians(tilt)), -np.cos(np.radians(tilt))])
+    wrist, base = np.array([96.0, 96.0]) - 10 * up, np.array([96.0, 96.0]) + 10 * up
+    centre_and_above = np.full((21, 2), 112.0) + np.outer(np.arange(21) == 12, [0, -56])
+    detector = _detector(
+        tmp_path, lambda _p: _palm_answer(wrist, base, 30.0), lambda _p: _joints_answer(centre_and_above)
+    )
+    (hand,) = detector.detect(np.zeros((384, 384, 3), np.uint8))
+    side = 2 * 30 * 2.6  # of the square cut-out, in picture pixels
+    middle = np.array([192.0, 192.0]) + up * 0.5 * 2 * 30
+    assert hand[0, :2] * 384 == pytest.approx(middle, abs=0.5)
+    assert hand[12, :2] * 384 == pytest.approx(middle + up * side / 4, abs=0.5)
+    assert hand[:, 2] == pytest.approx(0.9)
+
+
+def test_small_hands_are_looked_for_in_each_half(tmp_path: Path) -> None:
+    frame = np.zeros((180, 320, 3), np.uint8)
+    frame[:, 200:] = 255  # only the right square is mostly white
+
+    def palm(picture):
+        found = picture.mean() > 0.6
+        return _palm_answer(np.array([96.0, 110.0]), np.array([96.0, 90.0]), 30.0) if found else NO_PALM
+
+    detector = _detector(tmp_path, palm, lambda _p: _joints_answer(np.full((21, 2), 112.0)))
+    counts = [len(detector.detect(frame)) for _ in range(5)]
+    assert counts == [0, 0, 1, 1, 1]  # whole picture, left, right; then it stays there
+    x = detector.detect(frame)[0][0, 0] * 320
+    assert x == pytest.approx(140 + 90, abs=1)  # the right square starts at column 140
+
+
+def test_something_that_is_not_a_hand_is_dropped(tmp_path: Path) -> None:
+    palm = _palm_answer(np.array([96.0, 110.0]), np.array([96.0, 90.0]), 30.0)
+    detector = _detector(tmp_path, lambda _p: palm, lambda _p: _joints_answer(np.zeros((21, 2)), 0.2))
+    assert detector.detect(np.zeros((200, 200, 3), np.uint8)).shape == (0, 21, 3)
+
+
+def test_the_same_hand_is_reported_once() -> None:
+    boxes = np.array([[0, 0, 10, 10], [1, 1, 11, 11], [30, 0, 40, 10], [60, 0, 70, 10]], float)
+    assert _distinct(boxes, np.array([1.0, 3.0, 2.0, 0.5]), 2) == [1, 2]
+
+
+def test_missing_models_are_explained(tmp_path: Path) -> None:
+    detector = OnnxHandPoseDetector(tmp_path)
+    assert not detector.is_available()
+    assert "get_models.py" in (detector.last_error or "")
+    with pytest.raises(HandPoseError):
+        detector.detect(np.zeros((10, 10, 3), np.uint8))
+
+
+@pytest.mark.skipif(
+    find_hand_models() is None or find_spec("onnxruntime") is None, reason="hand models not installed"
+)
+def test_real_models_load_and_see_no_hand_in_an_empty_picture() -> None:
+    assert len(OnnxHandPoseDetector().detect(np.full((360, 640, 3), 90, np.uint8))) == 0
 
 
 # ------------------------------------------------------------------ holding
